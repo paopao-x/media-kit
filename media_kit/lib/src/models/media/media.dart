@@ -4,5 +4,4 @@
 /// All rights reserved.
 /// Use of this source code is governed by MIT license that can be found in the LICENSE file.
 
-export 'package:media_kit/src/models/media/media_native.dart'
-    if (dart.library.html) 'package:media_kit/src/models/media/media_web.dart';
+export 'media_native.dart' if (dart.library.html) 'media_web.dart';
