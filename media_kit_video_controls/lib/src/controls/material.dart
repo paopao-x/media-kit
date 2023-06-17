@@ -38,7 +38,7 @@ Widget MaterialVideoControls(
 }
 
 /// [MaterialVideoControlsThemeData] available in this [context].
-MaterialVideoControlsThemeData theme(BuildContext context) =>
+MaterialVideoControlsThemeData _theme(BuildContext context) =>
     MaterialVideoControlsTheme.of(context).data;
 
 /// {@template material_video_controlstheme_data}
@@ -47,15 +47,7 @@ MaterialVideoControlsThemeData theme(BuildContext context) =>
 ///
 /// {@endtemplate}
 class MaterialVideoControlsThemeData {
-  // GENERIC
-
-  /// [Duration] after which the controls will be hidden when there is no mouse movement.
-  final Duration controlsHoverDuration;
-
-  /// [Duration] for which the controls will be animated when shown or hidden.
-  final Duration controlsTransitionDuration;
-
-  // VISIBILITY
+  // BEHAVIOR
 
   /// Whether to display seek bar.
   final bool displaySeekBar;
@@ -66,8 +58,13 @@ class MaterialVideoControlsThemeData {
   /// Whether a skip previous button should be displayed if there are more than one videos in the playlist.
   final bool automaticallyImplySkipPreviousButton;
 
-  /// Whether to toggle fullscreen on double press.
-  final bool toggleFullScreenOnDoublePress;
+  // GENERIC
+
+  /// [Duration] after which the controls will be hidden when there is no mouse movement.
+  final Duration controlsHoverDuration;
+
+  /// [Duration] for which the controls will be animated when shown or hidden.
+  final Duration controlsTransitionDuration;
 
   // BUTTON BAR
 
@@ -146,12 +143,11 @@ class MaterialVideoControlsThemeData {
 
   /// {@macro material_video_controlstheme_data}
   const MaterialVideoControlsThemeData({
-    this.controlsHoverDuration = const Duration(seconds: 3),
-    this.controlsTransitionDuration = const Duration(milliseconds: 150),
     this.displaySeekBar = true,
     this.automaticallyImplySkipNextButton = true,
     this.automaticallyImplySkipPreviousButton = true,
-    this.toggleFullScreenOnDoublePress = true,
+    this.controlsHoverDuration = const Duration(seconds: 3),
+    this.controlsTransitionDuration = const Duration(milliseconds: 150),
     this.topButtonBar = const [],
     this.bottomButtonBar = const [
       MaterialSkipPreviousButton(),
@@ -186,7 +182,7 @@ class MaterialVideoControlsThemeData {
   });
 }
 
-/// {@template material_video_controlstheme}
+/// {@template material_video_controls_theme}
 ///
 /// Inherited widget which provides [MaterialVideoControlsThemeData] to descendant widgets.
 ///
@@ -266,7 +262,7 @@ class _MaterialVideoControlsState extends State<_MaterialVideoControls> {
       visible = true;
     });
     _timer?.cancel();
-    _timer = Timer(theme(context).controlsHoverDuration, () {
+    _timer = Timer(_theme(context).controlsHoverDuration, () {
       if (mounted) {
         setState(() {
           visible = false;
@@ -280,7 +276,7 @@ class _MaterialVideoControlsState extends State<_MaterialVideoControls> {
       visible = true;
     });
     _timer?.cancel();
-    _timer = Timer(theme(context).controlsHoverDuration, () {
+    _timer = Timer(_theme(context).controlsHoverDuration, () {
       if (mounted) {
         setState(() {
           visible = false;
@@ -313,28 +309,20 @@ class _MaterialVideoControlsState extends State<_MaterialVideoControls> {
         shadowColor: const Color(0x00000000),
         surfaceTintColor: const Color(0x00000000),
         child: GestureDetector(
-          onTapUp: (e) {
-            if (theme(context).toggleFullScreenOnDoublePress) {
-              final now = DateTime.now();
-              final difference = now.difference(last);
-              last = now;
-              if (difference < const Duration(milliseconds: 400)) {
-                toggleFullScreen(context);
-              }
-            }
-          },
+          onTapUp: (e) {},
           child: MouseRegion(
             onHover: (_) => onHover(),
             onEnter: (_) => onEnter(),
             onExit: (_) => onExit(),
             child: AnimatedOpacity(
+              curve: Curves.easeInOut,
               opacity: visible ? 1.0 : 0.0,
-              duration: theme(context).controlsTransitionDuration,
+              duration: _theme(context).controlsTransitionDuration,
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
                   // Top gradient.
-                  if (theme(context).topButtonBar.isNotEmpty)
+                  if (_theme(context).topButtonBar.isNotEmpty)
                     Container(
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
@@ -352,7 +340,7 @@ class _MaterialVideoControlsState extends State<_MaterialVideoControls> {
                       ),
                     ),
                   // Bottom gradient.
-                  if (theme(context).bottomButtonBar.isNotEmpty)
+                  if (_theme(context).bottomButtonBar.isNotEmpty)
                     Container(
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
@@ -375,31 +363,34 @@ class _MaterialVideoControlsState extends State<_MaterialVideoControls> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Container(
-                        height: theme(context).buttonBarHeight,
-                        margin: theme(context).buttonBarMargin,
+                        height: _theme(context).buttonBarHeight,
+                        margin: _theme(context).buttonBarMargin,
                         child: Row(
                           mainAxisSize: MainAxisSize.max,
                           mainAxisAlignment: MainAxisAlignment.start,
                           crossAxisAlignment: CrossAxisAlignment.center,
-                          children: theme(context).topButtonBar,
+                          children: _theme(context).topButtonBar,
                         ),
                       ),
                       const Spacer(),
-                      if (theme(context).displaySeekBar)
+                      if (_theme(context).displaySeekBar)
                         Transform.translate(
-                          offset: const Offset(0.0, 16.0),
+                          offset: _theme(context).bottomButtonBar.isNotEmpty
+                              ? const Offset(0.0, 16.0)
+                              : Offset.zero,
                           child: const MaterialSeekBar(),
                         ),
-                      Container(
-                        height: theme(context).buttonBarHeight,
-                        margin: theme(context).buttonBarMargin,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.max,
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: theme(context).bottomButtonBar,
+                      if (_theme(context).bottomButtonBar.isNotEmpty)
+                        Container(
+                          height: _theme(context).buttonBarHeight,
+                          margin: _theme(context).buttonBarMargin,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.max,
+                            mainAxisAlignment: MainAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: _theme(context).bottomButtonBar,
+                          ),
                         ),
-                      ),
                     ],
                   )
                 ],
@@ -548,7 +539,7 @@ class MaterialSeekBarState extends State<MaterialSeekBar> {
   Widget build(BuildContext context) {
     return Container(
       clipBehavior: Clip.none,
-      margin: theme(context).seekBarMargin,
+      margin: _theme(context).seekBarMargin,
       child: LayoutBuilder(
         builder: (context, constraints) => MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -562,34 +553,34 @@ class MaterialSeekBarState extends State<MaterialSeekBar> {
             child: Container(
               color: Colors.transparent,
               width: constraints.maxWidth,
-              height: theme(context).seekBarContainerHeight,
+              height: _theme(context).seekBarContainerHeight,
               child: Stack(
                 alignment: Alignment.centerLeft,
                 children: [
                   AnimatedContainer(
                     width: constraints.maxWidth,
                     height: hover
-                        ? theme(context).seekBarHoverHeight
-                        : theme(context).seekBarHeight,
+                        ? _theme(context).seekBarHoverHeight
+                        : _theme(context).seekBarHeight,
                     alignment: Alignment.centerLeft,
-                    duration: theme(context).seekBarThumbTransitionDuration,
-                    color: theme(context).seekBarColor,
+                    duration: _theme(context).seekBarThumbTransitionDuration,
+                    color: _theme(context).seekBarColor,
                     child: Stack(
                       alignment: Alignment.centerLeft,
                       children: [
                         Container(
                           width: constraints.maxWidth * slider,
-                          color: theme(context).seekBarHoverColor,
+                          color: _theme(context).seekBarHoverColor,
                         ),
                         Container(
                           width: constraints.maxWidth * bufferPercent,
-                          color: theme(context).seekBarBufferColor,
+                          color: _theme(context).seekBarBufferColor,
                         ),
                         Container(
                           width: click
                               ? constraints.maxWidth * slider
                               : constraints.maxWidth * positionPercent,
-                          color: theme(context).seekBarPositionColor,
+                          color: _theme(context).seekBarPositionColor,
                         ),
                       ],
                     ),
@@ -597,23 +588,23 @@ class MaterialSeekBarState extends State<MaterialSeekBar> {
                   Positioned(
                     left: click
                         ? (constraints.maxWidth -
-                                theme(context).seekBarThumbSize / 2) *
+                                _theme(context).seekBarThumbSize / 2) *
                             slider
                         : (constraints.maxWidth -
-                                theme(context).seekBarThumbSize / 2) *
+                                _theme(context).seekBarThumbSize / 2) *
                             positionPercent,
                     child: AnimatedContainer(
                       width: hover || click
-                          ? theme(context).seekBarThumbSize
+                          ? _theme(context).seekBarThumbSize
                           : 0.0,
                       height: hover || click
-                          ? theme(context).seekBarThumbSize
+                          ? _theme(context).seekBarThumbSize
                           : 0.0,
-                      duration: theme(context).seekBarThumbTransitionDuration,
+                      duration: _theme(context).seekBarThumbTransitionDuration,
                       decoration: BoxDecoration(
-                        color: theme(context).seekBarThumbColor,
+                        color: _theme(context).seekBarThumbColor,
                         borderRadius: BorderRadius.circular(
-                          theme(context).seekBarThumbSize / 2,
+                          _theme(context).seekBarThumbSize / 2,
                         ),
                       ),
                     ),
@@ -682,13 +673,13 @@ class MaterialPlayOrPauseButtonState extends State<MaterialPlayOrPauseButton>
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: controller(context).player.playOrPause,
-      iconSize: widget.iconSize ?? theme(context).buttonBarButtonSize,
-      color: widget.iconColor ?? theme(context).buttonBarButtonColor,
+      iconSize: widget.iconSize ?? _theme(context).buttonBarButtonSize,
+      color: widget.iconColor ?? _theme(context).buttonBarButtonColor,
       icon: AnimatedIcon(
         progress: animation,
         icon: AnimatedIcons.play_pause,
-        size: widget.iconSize ?? theme(context).buttonBarButtonSize,
-        color: widget.iconColor ?? theme(context).buttonBarButtonColor,
+        size: widget.iconSize ?? _theme(context).buttonBarButtonSize,
+        color: widget.iconColor ?? _theme(context).buttonBarButtonColor,
       ),
     );
   }
@@ -716,14 +707,14 @@ class MaterialSkipNextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!theme(context).automaticallyImplySkipNextButton ||
+    if (!_theme(context).automaticallyImplySkipNextButton ||
         (controller(context).player.state.playlist.medias.length > 1 &&
-            theme(context).automaticallyImplySkipNextButton)) {
+            _theme(context).automaticallyImplySkipNextButton)) {
       return IconButton(
         onPressed: controller(context).player.next,
         icon: icon ?? const Icon(Icons.skip_next),
-        iconSize: iconSize ?? theme(context).buttonBarButtonSize,
-        color: iconColor ?? theme(context).buttonBarButtonColor,
+        iconSize: iconSize ?? _theme(context).buttonBarButtonSize,
+        color: iconColor ?? _theme(context).buttonBarButtonColor,
       );
     }
     return const SizedBox.shrink();
@@ -752,14 +743,14 @@ class MaterialSkipPreviousButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!theme(context).automaticallyImplySkipPreviousButton ||
+    if (!_theme(context).automaticallyImplySkipPreviousButton ||
         (controller(context).player.state.playlist.medias.length > 1 &&
-            theme(context).automaticallyImplySkipPreviousButton)) {
+            _theme(context).automaticallyImplySkipPreviousButton)) {
       return IconButton(
         onPressed: controller(context).player.previous,
         icon: icon ?? const Icon(Icons.skip_previous),
-        iconSize: iconSize ?? theme(context).buttonBarButtonSize,
-        color: iconColor ?? theme(context).buttonBarButtonColor,
+        iconSize: iconSize ?? _theme(context).buttonBarButtonSize,
+        color: iconColor ?? _theme(context).buttonBarButtonColor,
       );
     }
     return const SizedBox.shrink();
@@ -794,8 +785,8 @@ class MaterialFullscreenButton extends StatelessWidget {
           (isFullScreen(context)
               ? const Icon(Icons.fullscreen_exit)
               : const Icon(Icons.fullscreen)),
-      iconSize: iconSize ?? theme(context).buttonBarButtonSize,
-      color: iconColor ?? theme(context).buttonBarButtonColor,
+      iconSize: iconSize ?? _theme(context).buttonBarButtonSize,
+      color: iconColor ?? _theme(context).buttonBarButtonColor,
     );
   }
 }
@@ -829,8 +820,8 @@ class MaterialCustomButton extends StatelessWidget {
     return IconButton(
       onPressed: onPressed,
       icon: icon ?? const Icon(Icons.fullscreen),
-      iconSize: iconSize ?? theme(context).buttonBarButtonSize,
-      color: iconColor ?? theme(context).buttonBarButtonColor,
+      iconSize: iconSize ?? _theme(context).buttonBarButtonSize,
+      color: iconColor ?? _theme(context).buttonBarButtonColor,
     );
   }
 }
@@ -940,11 +931,11 @@ class MaterialVolumeButtonState extends State<MaterialVolumeButton>
                 mute = !mute;
                 setState(() {});
               },
-              iconSize:
-                  widget.iconSize ?? (theme(context).buttonBarButtonSize * 0.8),
-              color: widget.iconColor ?? theme(context).buttonBarButtonColor,
+              iconSize: widget.iconSize ??
+                  (_theme(context).buttonBarButtonSize * 0.8),
+              color: widget.iconColor ?? _theme(context).buttonBarButtonColor,
               icon: AnimatedSwitcher(
-                duration: theme(context).volumeBarTransitionDuration,
+                duration: _theme(context).volumeBarTransitionDuration,
                 child: mute || volume == 0.0
                     ? (widget.volumeMuteIcon ??
                         const Icon(
@@ -966,11 +957,11 @@ class MaterialVolumeButtonState extends State<MaterialVolumeButton>
             ),
             AnimatedOpacity(
               opacity: hover ? 1.0 : 0.0,
-              duration: theme(context).volumeBarTransitionDuration,
+              duration: _theme(context).volumeBarTransitionDuration,
               child: AnimatedContainer(
                 width:
                     hover ? (12.0 + (widget.sliderWidth ?? 52.0) + 18.0) : 12.0,
-                duration: theme(context).volumeBarTransitionDuration,
+                duration: _theme(context).volumeBarTransitionDuration,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -981,13 +972,13 @@ class MaterialVolumeButtonState extends State<MaterialVolumeButton>
                         child: SliderTheme(
                           data: SliderThemeData(
                             trackHeight: 1.2,
-                            inactiveTrackColor: theme(context).volumeBarColor,
+                            inactiveTrackColor: _theme(context).volumeBarColor,
                             activeTrackColor:
-                                theme(context).volumeBarActiveColor,
-                            thumbColor: theme(context).volumeBarThumbColor,
+                                _theme(context).volumeBarActiveColor,
+                            thumbColor: _theme(context).volumeBarThumbColor,
                             thumbShape: RoundSliderThumbShape(
                               enabledThumbRadius:
-                                  theme(context).volumeBarThumbSize / 2,
+                                  _theme(context).volumeBarThumbSize / 2,
                               elevation: 0.0,
                               pressedElevation: 0.0,
                             ),
@@ -1075,7 +1066,7 @@ class MaterialPositionIndicatorState extends State<MaterialPositionIndicator> {
           TextStyle(
             height: 1.0,
             fontSize: 12.0,
-            color: theme(context).buttonBarButtonColor,
+            color: _theme(context).buttonBarButtonColor,
           ),
     );
   }
