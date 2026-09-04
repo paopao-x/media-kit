@@ -17,6 +17,7 @@ final class PictureInPictureRenderer: NSObject,
   private let stateCallback: (String, [String: Any]?) -> Void
   private let displayLayer = AVSampleBufferDisplayLayer()
   private let captureLock = NSLock()
+  private weak var hostLayer: CALayer?
   private var captureRequested = false
   private var startRequested = false
   private var requestGeneration = 0
@@ -40,6 +41,15 @@ final class PictureInPictureRenderer: NSObject,
     self.stateCallback = stateCallback
     super.init()
     displayLayer.videoGravity = .resizeAspect
+  }
+
+  deinit {
+    if Thread.isMainThread {
+      displayLayer.removeFromSuperlayer()
+    } else {
+      let layer = displayLayer
+      DispatchQueue.main.async { layer.removeFromSuperlayer() }
+    }
   }
 
   /// 仅在准备或显示 PiP 时复制 mpv 像素帧，避免普通播放长期承担额外内存带宽。
@@ -102,6 +112,14 @@ final class PictureInPictureRenderer: NSObject,
       reportFailure(domain: error.domain, code: error.code)
       return false
     }
+    // `AVPictureInPictureController.ContentSource` 不只需要 sample buffer，承载
+    // buffer 的 layer 还必须属于前台 UIWindow 的可见图层树，否则
+    // `isPictureInPicturePossible` 会一直保持 false。Flutter 正片仍由上层
+    // Texture 展示；该 layer 插在根图层最底部，只作为系统 PiP 的内容源。
+    guard attachDisplayLayerToActiveWindow() else {
+      reportFailure(domain: "AVPictureInPictureController", code: -3)
+      return false
+    }
     if controller.isPictureInPictureActive || startRequested {
       return true
     }
@@ -131,12 +149,46 @@ final class PictureInPictureRenderer: NSObject,
     guard startRequested else { return false }
     startRequested = false
     setCaptureRequested(false)
+    detachDisplayLayer()
     stateCallback("stopped", nil)
     return true
   }
 
+  private func attachDisplayLayerToActiveWindow() -> Bool {
+    if displayLayer.superlayer != nil { return true }
+    let scenes = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .filter {
+        $0.activationState == .foregroundActive ||
+          $0.activationState == .foregroundInactive
+      }
+    let window = scenes
+      .flatMap(\.windows)
+      .first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
+    guard let layer = window?.rootViewController?.view.layer else {
+      return false
+    }
+    displayLayer.frame = layer.bounds
+    layer.insertSublayer(displayLayer, at: 0)
+    hostLayer = layer
+    return true
+  }
+
+  private func detachDisplayLayer() {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { [weak self] in self?.detachDisplayLayer() }
+      return
+    }
+    displayLayer.flushAndRemoveImage()
+    displayLayer.removeFromSuperlayer()
+    hostLayer = nil
+  }
+
   private func startWhenReady() {
     dispatchPrecondition(condition: .onQueue(.main))
+    if let hostLayer {
+      displayLayer.frame = hostLayer.bounds
+    }
     guard startRequested, controller.isPictureInPicturePossible else { return }
     startRequested = false
     controller.startPictureInPicture()
@@ -152,6 +204,7 @@ final class PictureInPictureRenderer: NSObject,
     requestGeneration += 1
     startRequested = false
     setCaptureRequested(false)
+    detachDisplayLayer()
     stateCallback("failed", ["domain": domain, "code": code])
   }
 
@@ -179,6 +232,7 @@ final class PictureInPictureRenderer: NSObject,
     _ pictureInPictureController: AVPictureInPictureController
   ) {
     setCaptureRequested(false)
+    detachDisplayLayer()
     stateCallback("stopped", nil)
   }
 
