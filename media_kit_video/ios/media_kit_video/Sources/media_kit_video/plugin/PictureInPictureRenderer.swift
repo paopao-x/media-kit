@@ -65,6 +65,8 @@ final class PictureInPictureRenderer: NSObject,
   private var lastPresentedFrame: PresentedFrame?
   /// 上次告诉系统的暂停状态（presentationLock 保护）。
   private var lastNotifiedPaused: Bool?
+  /// 上次告诉系统的时长（可播放范围）；nil 为未知（presentationLock 保护）。
+  private var lastNotifiedDuration: Double?
   /// iOS 原生直出时的输出目标：mpv 直接把帧送进 [displayLayer]（准备好画中画
   /// 时登记进去），不再从纹理复制。nil 为纹理方式。
   private var sink: NativeVideoSink?
@@ -557,7 +559,16 @@ final class PictureInPictureRenderer: NSObject,
     apply(decision)
     // App 里暂停 / 播放：告诉系统重新读播放状态。否则系统一直以为暂停着，
     // 切后台不会自动进画中画（只在小窗里点播放时才会刷新）。
-    if snapshot.paused != lastNotifiedPaused {
+    // 时长变了（起播后才拿到、换了下一集）：系统只在被告知时重读可播放范围，
+    // 不说的话小窗一直是没有进度的直播样式，或停在上一集的长度。
+    let rangeChanged = PictureInPictureTimingPolicy.playbackRangeChanged(
+      from: lastNotifiedDuration,
+      to: snapshot.duration
+    )
+    if rangeChanged {
+      lastNotifiedDuration = PictureInPictureTimingPolicy.playbackRange(snapshot.duration)
+    }
+    if snapshot.paused != lastNotifiedPaused || rangeChanged {
       lastNotifiedPaused = snapshot.paused
       DispatchQueue.main.async { [weak self] in
         self?.controller.invalidatePlaybackState()

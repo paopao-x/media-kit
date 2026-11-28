@@ -23,6 +23,7 @@ private enum PictureInPictureTimingPolicyHarness {
     coalescedNativeSeeksDoNotLeaveEventCredit()
     settledRenderedTargetCanRelaxLateBoundary()
     immediateDisplayIsASampleAttachment()
+    playableRangeRefreshesWhenDurationChanges()
     print("PictureInPictureTimingPolicyHarness: passed")
   }
 
@@ -318,5 +319,16 @@ private enum PictureInPictureTimingPolicyHarness {
     guard condition() else {
       fatalError(message, file: file, line: line)
     }
+  }
+
+  private static func playableRangeRefreshesWhenDurationChanges() {
+    typealias Policy = PictureInPictureTimingPolicy
+    expect(!Policy.playbackRangeChanged(from: nil, to: 0), "still unknown")
+    expect(!Policy.playbackRangeChanged(from: nil, to: .nan), "nan is unknown")
+    expect(Policy.playbackRangeChanged(from: nil, to: 1420), "learned late")
+    expect(!Policy.playbackRangeChanged(from: 1420, to: 1420.3), "jitter")
+    expect(Policy.playbackRangeChanged(from: 1420, to: 2700), "next item")
+    expect(Policy.playbackRangeChanged(from: 1420, to: 0), "unknown again")
+    expect(Policy.playbackRange(0) == nil && Policy.playbackRange(60) == 60, "stored value")
   }
 }

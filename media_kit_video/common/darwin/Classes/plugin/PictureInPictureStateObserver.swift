@@ -40,6 +40,9 @@ final class PictureInPictureStateObserver {
       ("core-idle", MPV_FORMAT_FLAG),
       ("seeking", MPV_FORMAT_FLAG),
       ("speed", MPV_FORMAT_DOUBLE),
+      // The system reads the playable range from the delegate only when told
+      // to: a duration learned after opening (or a new item's) must refresh it.
+      ("duration", MPV_FORMAT_DOUBLE),
     ]
     for (index, property) in properties.enumerated() {
       property.0.withCString {

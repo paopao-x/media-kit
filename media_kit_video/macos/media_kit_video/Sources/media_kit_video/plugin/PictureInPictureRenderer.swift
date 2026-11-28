@@ -60,6 +60,10 @@ final class PictureInPictureRenderer: NSObject,
     let renderSerial: UInt64
   }
   private var lastPresentedFrame: PresentedFrame?
+  /// Last paused state and playable range told to the system (presentationLock).
+  private var lastNotifiedPaused: Bool?
+  private var lastNotifiedDuration: Double?
+
   private lazy var controller: AVPictureInPictureController = {
     let source = AVPictureInPictureController.ContentSource(
       sampleBufferDisplayLayer: displayLayer,
@@ -523,6 +527,21 @@ final class PictureInPictureRenderer: NSObject,
       decision = timingPolicy.stateChanged(snapshot)
     }
     apply(decision)
+    // The system re-reads the paused state and the playable range only when
+    // invalidated: an app-side pause or a duration learned late must reach it.
+    let rangeChanged = PictureInPictureTimingPolicy.playbackRangeChanged(
+      from: lastNotifiedDuration,
+      to: snapshot.duration
+    )
+    if rangeChanged {
+      lastNotifiedDuration = PictureInPictureTimingPolicy.playbackRange(snapshot.duration)
+    }
+    if snapshot.paused != lastNotifiedPaused || rangeChanged {
+      lastNotifiedPaused = snapshot.paused
+      DispatchQueue.main.async { [weak self] in
+        self?.controller.invalidatePlaybackState()
+      }
+    }
     let isPlaybackRestart: Bool
     if case .playbackRestarted = event {
       isPlaybackRestart = true

@@ -99,6 +99,24 @@ struct PictureInPictureTimingPolicy {
     return Decision()
   }
 
+  /// Whether the system PiP's playable range must be re-read: the duration
+  /// became known, unknown again, or moved by more than half a second. A PiP
+  /// started before the duration was known otherwise keeps a live-style
+  /// range (no progress) or the previous item's length.
+  static func playbackRangeChanged(from old: Double?, to new: Double) -> Bool {
+    let known = new.isFinite && new > 0 ? new : nil
+    switch (old, known) {
+    case (nil, nil): return false
+    case let (old?, known?): return abs(old - known) > 0.5
+    default: return true
+    }
+  }
+
+  /// The range value to remember after [playbackRangeChanged] said yes.
+  static func playbackRange(_ duration: Double) -> Double? {
+    duration.isFinite && duration > 0 ? duration : nil
+  }
+
   mutating func playbackRestarted(_ snapshot: Snapshot) -> Decision {
     restartObserved = true
     return stateChanged(snapshot)
