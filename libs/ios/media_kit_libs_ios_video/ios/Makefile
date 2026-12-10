@@ -3,7 +3,7 @@ all: Frameworks/.symlinks
 MPV_XCFRAMEWORKS_VERSION=0.6.8-mediaio.7
 MPV_XCFRAMEWORKS_NAMES=Ass Avcodec Avfilter Avformat Avutil Dav1d Freetype Fribidi Harfbuzz Mbedcrypto Mbedtls Mbedx509 Mpv Png16 Swresample Swscale Uchardet Xml2
 MPV_XCFRAMEWORKS_PREFIX=libmpv-xcframeworks_${MPV_XCFRAMEWORKS_VERSION}_ios-universal-video-default
-MPV_XCFRAMEWORKS_RELEASE=https://github.com/xweiba/libmpv-darwin-build/releases/download/${MPV_XCFRAMEWORKS_VERSION}
+MPV_XCFRAMEWORKS_RELEASE=https://github.com/paopao-x/libmpv-darwin-build/releases/download/${MPV_XCFRAMEWORKS_VERSION}
 MPV_XCFRAMEWORKS_CACHE=.cache/xcframeworks
 MPV_XCFRAMEWORKS_ARCHIVES=$(addprefix ${MPV_XCFRAMEWORKS_CACHE}/${MPV_XCFRAMEWORKS_PREFIX}_,$(addsuffix .zip,${MPV_XCFRAMEWORKS_NAMES}))
 MPV_XCFRAMEWORKS_STAMP=Frameworks/.artifacts-${MPV_XCFRAMEWORKS_VERSION}

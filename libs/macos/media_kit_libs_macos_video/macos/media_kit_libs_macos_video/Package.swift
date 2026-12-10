@@ -24,7 +24,7 @@ let libmpvTargets = [
     "Xml2"
 ]
 
-let libmpvArtifactBase = "https://github.com/xweiba/libmpv-darwin-build/releases/download/0.6.8-mediaio.7/libmpv-xcframeworks_0.6.8-mediaio.7_macos-universal-video-default"
+let libmpvArtifactBase = "https://github.com/paopao-x/libmpv-darwin-build/releases/download/0.6.8-mediaio.7/libmpv-xcframeworks_0.6.8-mediaio.7_macos-universal-video-default"
 let libmpvChecksums = [
     "Ass": "006e94f6d7ff02848d9488a284628f4d01410e832cdbe96c510e48082b917b48",
     "Avcodec": "d14e034aee9b8aad48793ab346c23047b0540488d115cc04cba0012e5dc418dc",

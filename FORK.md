@@ -1,7 +1,7 @@
 # media-kit Fork Notes
 
 - Upstream: https://github.com/media-kit/media-kit
-- Fork: https://github.com/xweiba/media-kit
+- Fork: https://github.com/paopao-x/media-kit
 - Base commit: `9559d7c798d529106cdabcaddf20d7f68a748a5e`
 - Reason: the Player API exposes playback streams without identifying the
   native file-open that produced queued events. Reusing one Player across
