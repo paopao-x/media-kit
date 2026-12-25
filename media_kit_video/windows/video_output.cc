@@ -15,7 +15,7 @@
 #define SW_RENDERING_MAX_WIDTH 1920
 #define SW_RENDERING_MAX_HEIGHT 1080
 #define SW_RENDERING_PIXEL_BUFFER_SIZE \
-  (SW_RENDERING_MAX_WIDTH) * (SW_RENDERING_MAX_HEIGHT) * (4)
+  (SW_RENDERING_MAX_WIDTH * SW_RENDERING_MAX_HEIGHT * 4)
 
 VideoOutput::VideoOutput(int64_t handle,
                          VideoOutputConfiguration configuration,
@@ -100,7 +100,7 @@ VideoOutput::VideoOutput(int64_t handle,
       std::cout << "media_kit: VideoOutput: Using S/W rendering." << std::endl;
       // Allocate a "large enough" buffer ahead of time.
       pixel_buffer_ =
-          std::make_unique<uint8_t[]>(SW_RENDERING_PIXEL_BUFFER_SIZE);
+          std::make_unique<uint8_t[]>(3 * SW_RENDERING_PIXEL_BUFFER_SIZE);
       Resize(width_.value_or(1), height_.value_or(1));
       mpv_render_param params[] = {
           {MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_SW},
@@ -152,6 +152,11 @@ VideoOutput::~VideoOutput() {
   });
 }
 
+uint8_t* VideoOutput::PixelBufferAt(int index) const {
+  return pixel_buffer_.get() +
+         static_cast<size_t>(index) * SW_RENDERING_PIXEL_BUFFER_SIZE;
+}
+
 void VideoOutput::NotifyRender() {
   if (destroyed_) {
     return;
@@ -182,15 +187,23 @@ void VideoOutput::Render() {
           static_cast<int32_t>(pixel_buffer_textures_.at(texture_id_)->width),
           static_cast<int32_t>(pixel_buffer_textures_.at(texture_id_)->height),
       };
-      auto pitch = 4 * size[0];
+      // libmpv reads a size_t here.
+      size_t pitch = 4 * static_cast<size_t>(size[0]);
+      int target = 0;
+      {
+        std::lock_guard<std::mutex> lock(textures_mutex_);
+        while (target == pixel_ready_ || target == pixel_reading_) target++;
+      }
       mpv_render_param params[]{
           {MPV_RENDER_PARAM_SW_SIZE, size},
           {MPV_RENDER_PARAM_SW_FORMAT, "rgb0"},
           {MPV_RENDER_PARAM_SW_STRIDE, &pitch},
-          {MPV_RENDER_PARAM_SW_POINTER, pixel_buffer_.get()},
+          {MPV_RENDER_PARAM_SW_POINTER, PixelBufferAt(target)},
           {MPV_RENDER_PARAM_INVALID, nullptr},
       };
       mpv_render_context_render(render_context_, params);
+      std::lock_guard<std::mutex> lock(textures_mutex_);
+      pixel_ready_ = target;
     }
     try {
       // Notify Flutter that a new frame is available.
@@ -345,7 +358,7 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
   // S/W
   if (pixel_buffer_ != nullptr) {
     auto pixel_buffer_texture = std::make_unique<FlutterDesktopPixelBuffer>();
-    pixel_buffer_texture->buffer = pixel_buffer_.get();
+    pixel_buffer_texture->buffer = PixelBufferAt(pixel_ready_);
     pixel_buffer_texture->width = required_width;
     pixel_buffer_texture->height = required_height;
     pixel_buffer_texture->release_context = nullptr;
@@ -354,7 +367,10 @@ void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
         flutter::PixelBufferTexture([&](auto, auto) {
           std::lock_guard<std::mutex> lock(textures_mutex_);
           if (texture_id_) {
-            return pixel_buffer_textures_.at(texture_id_).get();
+            auto* texture = pixel_buffer_textures_.at(texture_id_).get();
+            pixel_reading_ = pixel_ready_;
+            texture->buffer = PixelBufferAt(pixel_reading_);
+            return texture;
           } else {
             return (FlutterDesktopPixelBuffer*)nullptr;
           }

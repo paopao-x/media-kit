@@ -148,9 +148,19 @@ class MailboxSwapChain final : public IDXGISwapChain {
     HANDLE shared_handle = nullptr;
     Microsoft::WRL::ComPtr<ID3D11Fence> fence;
     uint64_t fence_value = 0;
+    // Without fences: signalled once the GPU has finished the slot's frame.
+    Microsoft::WRL::ComPtr<ID3D11Query> done;
   };
 
+  // Marks the end of the frame just drawn into |slot| / asks, without
+  // blocking, whether the GPU has finished it.
+  void MarkFrameEnd(TextureSlot& slot);
+  bool FrameDone(TextureSlot& slot);
+
   ID3D11Device* device_ = nullptr;
+  Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
+  // Null when the driver has no fences (older GPUs, e.g. Intel HD 4000):
+  // event queries tell when a frame is finished instead.
   Microsoft::WRL::ComPtr<ID3D11DeviceContext4> context4_;
 
   int32_t width_ = 1;

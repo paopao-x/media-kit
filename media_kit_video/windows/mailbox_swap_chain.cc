@@ -27,16 +27,17 @@ HRESULT MailboxSwapChain::Create(ID3D11Device* device,
   p->width_ = (width > 0) ? width : 1;
   p->height_ = (height > 0) ? height : 1;
 
-  {
-    Microsoft::WRL::ComPtr<ID3D11DeviceContext> ctx;
-    device->GetImmediateContext(&ctx);
-    const HRESULT hr2 = ctx.As(&p->context4_);
-    if (FAILED(hr2)) {
-      std::cout << "media_kit: MailboxSwapChain: ID3D11DeviceContext4 not available "
-                   "(hr=0x" << std::hex << hr2 << std::dec << ")" << std::endl;
-      delete p;
-      return hr2;
-    }
+  device->GetImmediateContext(&p->context_);
+  // Checked once: a driver can offer the interfaces and still refuse fences.
+  Microsoft::WRL::ComPtr<ID3D11Device5> device5;
+  Microsoft::WRL::ComPtr<ID3D11Fence> fence;
+  if (FAILED(p->context_.As(&p->context4_)) ||
+      FAILED(device->QueryInterface(IID_PPV_ARGS(&device5))) ||
+      FAILED(device5->CreateFence(0, D3D11_FENCE_FLAG_NONE,
+                                  IID_PPV_ARGS(&fence)))) {
+    p->context4_.Reset();
+    std::cout << "media_kit: MailboxSwapChain: No fences, using event queries."
+              << std::endl;
   }
 
   const HRESULT hr = p->AllocateSlots();
@@ -110,9 +111,22 @@ MailboxSwapChain::GetDesc(DXGI_SWAP_CHAIN_DESC* pDesc) {
   return S_OK;
 }
 
+void MailboxSwapChain::MarkFrameEnd(TextureSlot& slot) {
+  if (context4_) {
+    context4_->Signal(slot.fence.Get(), ++slot.fence_value);
+  } else {
+    context_->End(slot.done.Get());
+  }
+}
+
+bool MailboxSwapChain::FrameDone(TextureSlot& slot) {
+  if (context4_) return slot.fence->GetCompletedValue() >= slot.fence_value;
+  // Flushes when the GPU has not been handed the query yet.
+  return context_->GetData(slot.done.Get(), nullptr, 0, 0) == S_OK;
+}
+
 void MailboxSwapChain::ProducerCommit() {
-  auto& ws = slots_[write_slot_];
-  context4_->Signal(ws.fence.Get(), ++ws.fence_value);
+  MarkFrameEnd(slots_[write_slot_]);
 
   // This runs one full render-cycle after the *previous* Signal was enqueued.
   // By then the D3D11 runtime has had ample opportunity to submit the prior
@@ -134,8 +148,7 @@ void MailboxSwapChain::ProducerCommit() {
       const int pend = static_cast<int>((snap >> 4) & 0x3u);
       const int comp = static_cast<int>((snap >> 2) & 0x3u);
       const int fr   = static_cast<int>( snap        & 0x3u);
-      if (slots_[pend].fence->GetCompletedValue() >=
-          slots_[pend].fence_value) {
+      if (FrameDone(slots_[pend])) {
         const uint32_t snap_desired =
             (static_cast<uint32_t>(comp) << 4) |
             (static_cast<uint32_t>(pend) << 2) |
@@ -202,14 +215,9 @@ HRESULT MailboxSwapChain::Resize(int32_t width, int32_t height) {
 
 HRESULT MailboxSwapChain::AllocateSlots() {
   Microsoft::WRL::ComPtr<ID3D11Device5> device5;
-  {
-    const HRESULT hr =
-        device_->QueryInterface(__uuidof(ID3D11Device5), (void**)&device5);
-    if (FAILED(hr)) {
-      std::cout << "media_kit: MailboxSwapChain: ID3D11Device5 not available "
-                   "(hr=0x" << std::hex << hr << std::dec << ")" << std::endl;
-      return hr;
-    }
+  if (context4_) {
+    const HRESULT hr = device_->QueryInterface(IID_PPV_ARGS(&device5));
+    if (FAILED(hr)) return hr;
   }
 
   D3D11_TEXTURE2D_DESC desc = {};
@@ -251,11 +259,15 @@ HRESULT MailboxSwapChain::AllocateSlots() {
       return hr;
     }
 
-    hr = device5->CreateFence(0, D3D11_FENCE_FLAG_NONE,
-                              __uuidof(ID3D11Fence),
-                              (void**)&slots_[i].fence);
+    if (context4_) {
+      hr = device5->CreateFence(0, D3D11_FENCE_FLAG_NONE,
+                                IID_PPV_ARGS(&slots_[i].fence));
+    } else {
+      const D3D11_QUERY_DESC query = {D3D11_QUERY_EVENT, 0};
+      hr = device_->CreateQuery(&query, &slots_[i].done);
+    }
     if (FAILED(hr)) {
-      std::cout << "media_kit: MailboxSwapChain: CreateFence slot " << i
+      std::cout << "media_kit: MailboxSwapChain: Fence or query slot " << i
                 << " failed (hr=0x" << std::hex << hr << std::dec << ")"
                 << std::endl;
       return hr;
@@ -272,5 +284,6 @@ void MailboxSwapChain::ReleaseSlots() {
     slot.shared_handle = nullptr;
     slot.fence.Reset();
     slot.fence_value = 0;
+    slot.done.Reset();
   }
 }

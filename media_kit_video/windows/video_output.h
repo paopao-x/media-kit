@@ -121,7 +121,13 @@ class VideoOutput {
 
   // S/W rendering.
 
+  // Three buffers, so mpv never draws into the one Flutter is reading: the
+  // finished frame, the one being read, and one to draw into. The indices are
+  // guarded by |textures_mutex_|; -1: none is being read.
   std::unique_ptr<uint8_t[]> pixel_buffer_ = nullptr;
+  int pixel_ready_ = 0;
+  int pixel_reading_ = -1;
+  uint8_t* PixelBufferAt(int index) const;
   std::unordered_map<int64_t, std::unique_ptr<FlutterDesktopPixelBuffer>>
       pixel_buffer_textures_ = {};
 
