@@ -121,7 +121,7 @@ class InitializerIsolate {
         if (message is Map<String, String>) {
           options = message;
         } else if (message is String) {
-          mpv = generated.MPV(DynamicLibrary.open(message));
+          mpv = generated.MPV(NativeLibrary.open(message));
           completer.complete();
         } else if (message is bool) {
           completer.complete();

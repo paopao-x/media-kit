@@ -26,6 +26,20 @@ abstract class NativeLibrary {
     return _resolved!;
   }
 
+  /// Opens libmpv from its resolved [path].
+  ///
+  /// On macOS & iOS `media_kit_video` is linked against `Mpv.framework`, so it is
+  /// already loaded: that very copy must be used. Opening it by path gives a
+  /// second copy once the application was updated on disk while running, and
+  /// creating the video output in one copy for a player of the other aborts.
+  static DynamicLibrary open(String path) {
+    if (Platform.isMacOS || Platform.isIOS) {
+      final process = DynamicLibrary.process();
+      if (process.providesSymbol('mpv_create')) return process;
+    }
+    return DynamicLibrary.open(path);
+  }
+
   /// Initializes the |NativeLibrary| class for usage.
   /// This method discovers & loads the libmpv shared library. It is generally present with the name `libmpv-2.dll` on Windows & `libmpv.so` on GNU/Linux.
   /// The [libmpv] parameter can be used to manually specify the path to the libmpv shared library.
