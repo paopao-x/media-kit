@@ -3061,7 +3061,7 @@ void _terminateNativePlayer(_NativePlayerDisposeData data) {
 /// [NativePlayer.screenshot]
 Uint8List? _screenshot(_ScreenshotData data) {
   // ---------
-  final mpv = generated.MPV(DynamicLibrary.open(data.lib));
+  final mpv = generated.MPV(NativeLibrary.open(data.lib));
   final ctx = Pointer<generated.mpv_handle>.fromAddress(data.ctx);
   // ---------
   final format = data.format;

@@ -87,7 +87,7 @@ abstract class NativeLibrary {
       // Try to load the dynamic library from the system using [DynamicLibrary.open].
       for (final name in names) {
         try {
-          DynamicLibrary.open(name);
+          open(name);
           _resolved = name;
           return;
         } catch (_) {}
