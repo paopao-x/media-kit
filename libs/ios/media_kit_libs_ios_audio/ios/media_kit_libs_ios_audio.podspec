@@ -3,7 +3,7 @@
 # Run `pod lib lint media_kit_libs_ios_audio.podspec` to validate before publishing.
 #
 Pod::Spec.new do |s|
-  system("make")
+  system("make") or raise "libmpv frameworks could not be prepared"
 
   s.name             = 'media_kit_libs_ios_audio'
   s.version          = '1.0.4'
