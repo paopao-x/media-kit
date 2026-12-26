@@ -132,6 +132,64 @@ void main() {
     expect(native.supportsSourceEvents, isTrue);
   });
 
+  test('a queued media follows by itself, with its own events', () async {
+    final player = Player();
+    final events = <(PlaybackSourceEvent, int)>[];
+    final clock = Stopwatch()..start();
+    final subscription = player.sourceEvents
+        .listen((e) => events.add((e, clock.elapsedMilliseconds)));
+    addTearDown(() async {
+      await subscription.cancel();
+      await player.dispose();
+    });
+    final first = Object(), dropped = Object(), second = Object();
+    int? at(Object source, PlaybackSourceEventKind kind) => events
+        .where((e) => identical(e.$1.source, source) && e.$1.kind == kind)
+        .map((e) => e.$2)
+        .firstOrNull;
+    Future<void> until(Object source, PlaybackSourceEventKind kind) async {
+      while (at(source, kind) == null) {
+        expect(clock.elapsedMilliseconds, lessThan(10000), reason: '$kind');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    await player.open(media, source: first);
+    await until(first, PlaybackSourceEventKind.firstFrame);
+    await player.queueNext(media, source: dropped);
+    await player.queueNext(
+      media,
+      source: second,
+      currentEnd: const Duration(milliseconds: 600),
+    );
+    expect(player.state.playlist.medias, hasLength(2));
+    await until(second, PlaybackSourceEventKind.firstFrame);
+    expect(
+      events.firstWhere((e) => e.$1.kind == PlaybackSourceEventKind.ended).$1,
+      isA<PlaybackSourceEvent>()
+          .having((e) => identical(e.source, first), 'source', isTrue)
+          .having((e) => e.reason, 'reason', 'eof'),
+    );
+    expect(at(first, PlaybackSourceEventKind.invalidated), isNull);
+    expect(at(dropped, PlaybackSourceEventKind.start), isNull);
+    expect(
+      at(second, PlaybackSourceEventKind.firstFrame)! -
+          at(first, PlaybackSourceEventKind.ended)!,
+      lessThan(300),
+    );
+    expect(player.state.playlist.index, 1);
+    expect(player.state.playing, isTrue);
+
+    // Withdrawn: the second ends as the last media does.
+    await player.queueNext(media, currentEnd: const Duration(seconds: 1));
+    await player.clearNext();
+    expect(player.state.playlist.medias, hasLength(2));
+    final other = Object();
+    await player.open(media, source: other);
+    await until(other, PlaybackSourceEventKind.firstFrame);
+    expect(player.state.playlist.medias, hasLength(1));
+  });
+
   test('native load failure is attributed and later open remains usable',
       () async {
     final player = Player();

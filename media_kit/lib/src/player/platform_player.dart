@@ -206,6 +206,17 @@ abstract class PlatformPlayer {
     );
   }
 
+  /// Whether [queueNext] works here.
+  bool get supportsQueueNext => false;
+
+  Future<void> queueNext(Media media, {Object? source, Duration? currentEnd}) {
+    throw UnimplementedError(
+      '[PlatformPlayer.queueNext] is not implemented',
+    );
+  }
+
+  Future<void> clearNext() async {}
+
   Future<void> remove(int index) {
     throw UnimplementedError(
       '[PlatformPlayer.remove] is not implemented',

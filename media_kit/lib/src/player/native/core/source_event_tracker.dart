@@ -63,6 +63,22 @@ final class SourceEventTracker {
     _valid = true;
   }
 
+  /// Associates the entry that follows the one playing: that one keeps its
+  /// events until it ends.
+  void registerNext(int playlistEntryId, Object source) {
+    _revokedEntryIds.remove(playlistEntryId);
+    _entries[playlistEntryId] = _SourceEntry(playlistEntryId, source);
+  }
+
+  /// Takes back [registerNext] for an entry that has not started.
+  void withdrawNext(Object source) {
+    _entries.removeWhere((id, entry) {
+      if (!identical(entry.source, source) || entry.started) return false;
+      _revokedEntryIds.add(id);
+      return true;
+    });
+  }
+
   /// Revokes attribution after a source open fails after registration.
   ///
   /// A playlist entry can survive a failed follow-up property write. Remove

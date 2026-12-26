@@ -560,6 +560,119 @@ class NativePlayer extends PlatformPlayer {
     }
   }
 
+  @override
+  bool get supportsQueueNext => true;
+
+  /// Lines [media] up to follow the one playing without a gap: mpv opens it
+  /// ahead and moves on by itself, with the audio device and the video output
+  /// kept. Replaces an earlier [queueNext].
+  ///
+  /// [currentEnd] ends the media playing now at that position instead of at
+  /// its own end. With [source], the events of [media] carry that token
+  /// (see [sourceEvents]); [open] with other media drops what was queued.
+  @override
+  Future<void> queueNext(
+    Media media, {
+    Object? source,
+    Duration? currentEnd,
+    bool synchronized = true,
+  }) {
+    Future<void> function() async {
+      if (disposed) {
+        throw AssertionError('[Player] has been disposed');
+      }
+      await waitForPlayerInitialization;
+      await waitForVideoControllerInitializationIfAttached;
+      if (source != null &&
+          (!_sourceHooksAvailable || !_sourceEvents.supportsEntryIds)) {
+        throw UnsupportedError(
+          'The loaded libmpv does not support source-attributed playback.',
+        );
+      }
+      if (source != null && _sourceEvents.containsSource(source)) {
+        throw ArgumentError.value(
+          source,
+          'source',
+          'Each source-attributed open requires a new token object.',
+        );
+      }
+      await _dropQueued();
+      final position = readNativeInt64(mpv, ctx, 'playlist-playing-pos') ?? -1;
+      if (position < 0 || current.isEmpty) {
+        throw StateError('Nothing is playing that $media could follow.');
+      }
+      current = [...current, media];
+      // mpv opens the next file ahead with the options of the one playing, so
+      // only media that needs no headers of its own may be opened early.
+      await _setPropertyString(
+        'prefetch-playlist',
+        (media.httpHeaders?.isEmpty ?? true) ? 'yes' : 'no',
+      );
+      try {
+        await _command(
+          ['loadfile', media.uri, 'append'],
+          throwOnError: true,
+        );
+        if (source != null) {
+          _sourceEvents.registerNext(
+            _readPlaylistEntryId(current.length - 1),
+            source,
+          );
+          _queuedSource = source;
+        }
+      } catch (_) {
+        await _dropQueued();
+        rethrow;
+      }
+      state =
+          state.copyWith(playlist: state.playlist.copyWith(medias: current));
+      if (!playlistController.isClosed) playlistController.add(state.playlist);
+      if (currentEnd != null) {
+        await _setPropertyString(
+          'end',
+          (currentEnd.inMilliseconds / 1000).toStringAsFixed(3),
+        );
+      }
+    }
+
+    return synchronized ? lock.synchronized(function) : function();
+  }
+
+  /// Withdraws [queueNext]; the media playing now ends as its own again.
+  @override
+  Future<void> clearNext({bool synchronized = true}) {
+    Future<void> function() async {
+      if (disposed) return;
+      await waitForPlayerInitialization;
+      await _dropQueued();
+    }
+
+    return synchronized ? lock.synchronized(function) : function();
+  }
+
+  Object? _queuedSource;
+
+  /// Removes every entry behind the one playing.
+  Future<void> _dropQueued() async {
+    final position = readNativeInt64(mpv, ctx, 'playlist-playing-pos') ?? -1;
+    if (position < 0 || current.length <= position + 1) return;
+    if (_queuedSource case final source?) {
+      _sourceEvents.withdrawNext(source);
+      _queuedSource = null;
+    }
+    for (var index = current.length - 1; index > position; index--) {
+      await _command(['playlist-remove', '$index']);
+    }
+    final end = position < current.length ? current[position].end : null;
+    await _setPropertyString(
+      'end',
+      end == null ? 'none' : (end.inMilliseconds / 1000).toStringAsFixed(3),
+    );
+    current = current.sublist(0, position + 1);
+    state = state.copyWith(playlist: state.playlist.copyWith(medias: current));
+    if (!playlistController.isClosed) playlistController.add(state.playlist);
+  }
+
   /// Removes the [Media] at specified index from the [Player]'s playlist.
   @override
   Future<void> remove(int index, {bool synchronized = true}) {
@@ -2903,12 +3016,13 @@ class NativePlayer extends PlatformPlayer {
   @override
   Stream<PlaybackSourceEvent> get sourceEvents => _sourceEvents.stream;
 
-  int _readPlaylistEntryId() {
+  /// The native ID of the last of the [index] + 1 entries in the playlist.
+  int _readPlaylistEntryId([int index = 0]) {
     final testReader = sourceEntryIdReaderForTesting;
     if (testReader != null) return testReader();
 
     final countName = 'playlist/count'.toNativeUtf8();
-    final idName = 'playlist/0/id'.toNativeUtf8();
+    final idName = 'playlist/$index/id'.toNativeUtf8();
     final count = calloc<Int64>();
     final id = calloc<Int64>();
     try {
@@ -2918,9 +3032,9 @@ class NativePlayer extends PlatformPlayer {
         generated.mpv_format.MPV_FORMAT_INT64,
         count.cast(),
       );
-      if (countResult < 0 || count.value != 1) {
+      if (countResult < 0 || count.value != index + 1) {
         throw StateError(
-          'Expected one native playlist entry for a source-attributed open.',
+          'The native playlist does not match the source-attributed open.',
         );
       }
       final idResult = mpv.mpv_get_property(

@@ -210,6 +210,25 @@ class Player {
     return platform?.add(media);
   }
 
+  /// Whether [queueNext] works on this platform.
+  bool get supportsQueueNext => platform?.supportsQueueNext ?? false;
+
+  /// Lines [media] up to follow the one playing without a gap. [currentEnd]
+  /// ends the media playing now at that position instead of at its own end;
+  /// with [source], events of [media] carry that token in [sourceEvents].
+  Future<void> queueNext(
+    Media media, {
+    Object? source,
+    Duration? currentEnd,
+  }) async {
+    return platform?.queueNext(media, source: source, currentEnd: currentEnd);
+  }
+
+  /// Withdraws [queueNext].
+  Future<void> clearNext() async {
+    return platform?.clearNext();
+  }
+
   /// Removes the [Media] at specified index from the [Player]'s playlist.
   Future<void> remove(int index) async {
     return platform?.remove(index);
